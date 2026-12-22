@@ -4,85 +4,542 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LLM Pipeline Explorer</title>
+  <!-- WHAT THIS DOES: Loads Space Grotesk, Inter, and JetBrains Mono fonts for a sharp AI/robotics lab aesthetic (with system fallbacks offline). -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <!-- WHAT THIS DOES: Loads Plotly.js from its official CDN so we can draw an interactive 3D scatter plot. -->
   <script src="https://cdn.plot.ly/plotly-3.3.0.min.js" charset="utf-8"></script>
   <style>
-    /* WHAT THIS DOES: Sets up the light theme colours, spacing, and clean typography for the whole page. */
+    /* WHAT THIS DOES: Defines the obsidian dark-mode palette, glassmorphism tokens, neon accents, and typography variables. */
     :root {
-      --bg-page: #f5f7fb;
-      --bg-card: #ffffff;
-      --bg-input: #ffffff;
-      --bg-muted: #f0f3f9;
-      --border: #d8dee9;
-      --border-strong: #b8c2d4;
-      --text-main: #1f2937;
-      --text-muted: #5b6577;
-      --accent: #2563eb;
-      --accent-hover: #1d4ed8;
+      --bg-obsidian: #07090e;
+      --bg-surface: rgba(14, 19, 30, 0.72);
+      --bg-surface-strong: rgba(16, 22, 36, 0.88);
+      --bg-input: rgba(7, 10, 18, 0.78);
+      --bg-elevated: rgba(255, 255, 255, 0.04);
+
+      --border-hairline: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+
+      --text-primary: #eef2ff;
+      --text-secondary: #9aa5b8;
+      --text-muted: #647087;
+
+      --cyan: #00f0ff;
+      --cyan-soft: rgba(0, 240, 255, 0.12);
+      --cyan-border: rgba(0, 240, 255, 0.35);
+
+      --indigo: #6366f1;
+      --indigo-soft: rgba(99, 102, 241, 0.14);
+      --indigo-border: rgba(99, 102, 241, 0.38);
+
+      --emerald: #10b981;
+      --emerald-soft: rgba(16, 185, 129, 0.12);
+      --emerald-border: rgba(16, 185, 129, 0.36);
+
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.12);
+      --amber-border: rgba(245, 158, 11, 0.38);
+
       --orange: #f97316;
-      --radius: 10px;
+      --orange-soft: rgba(249, 115, 22, 0.14);
+      --orange-border: rgba(249, 115, 22, 0.45);
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 18px;
+
+      --font-display: "Space Grotesk", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    /* WHAT THIS DOES: Gives every element predictable sizing and applies the page font and background colour. */
+    /* WHAT THIS DOES: Resets box sizing, enables smooth scrolling, and configures the deep obsidian base canvas. */
     *, *::before, *::after {
       box-sizing: border-box;
     }
 
+    html {
+      scroll-behavior: smooth;
+    }
+
     body {
       margin: 0;
-      padding: 32px 16px 48px;
-      background-color: var(--bg-page);
-      color: var(--text-main);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      background-color: var(--bg-obsidian);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
       font-size: 15px;
-      line-height: 1.5;
+      line-height: 1.55;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
     }
 
-    /* WHAT THIS DOES: Centres the page content and limits its width to 1000px. */
-    .container {
-      max-width: 1000px;
+    /* WHAT THIS DOES: Renders the faint animated dot-matrix blueprint grid and subtle ambient radial glows behind the app. */
+    .lab-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 65% 45% at 15% 10%, rgba(0, 240, 255, 0.08), transparent 65%),
+        radial-gradient(ellipse 60% 45% at 88% 20%, rgba(99, 102, 241, 0.09), transparent 65%),
+        radial-gradient(ellipse 50% 40% at 50% 95%, rgba(16, 185, 129, 0.06), transparent 65%),
+        var(--bg-obsidian);
+    }
+
+    .dot-grid {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background-image:
+        radial-gradient(rgba(255, 255, 255, 0.11) 1px, transparent 1px),
+        linear-gradient(rgba(0, 240, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.025) 1px, transparent 1px);
+      background-size: 28px 28px, 112px 112px, 112px 112px;
+      mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 35%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 35%, transparent 100%);
+      animation: gridDrift 28s linear infinite;
+    }
+
+    @keyframes gridDrift {
+      0% { background-position: 0 0, 0 0, 0 0; }
+      100% { background-position: 28px 28px, 112px 112px, 112px 112px; }
+    }
+
+    /* WHAT THIS DOES: Styles custom dark scrollbars inside tables, text boxes, and the main window. */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(0, 240, 255, 0.35);
+    }
+
+    /* WHAT THIS DOES: Sticky minimalist top navigation bar with logo, system status pill, and step navigation. */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(7, 9, 14, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .topbar-inner {
+      max-width: 1120px;
       margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
     }
 
-    /* WHAT THIS DOES: Styles the main title header at the top of the page. */
-    header {
-      margin-bottom: 24px;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text-primary);
     }
 
-    header h1 {
-      margin: 0 0 6px;
-      font-size: 28px;
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.18), rgba(99, 102, 241, 0.24));
+      border: 1px solid rgba(0, 240, 255, 0.32);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.16);
+      flex-shrink: 0;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
+    }
+
+    .brand-name {
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+
+    .nav-steps {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .step-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-hairline);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      transition: border-color 0.25s var(--ease-smooth), background-color 0.25s var(--ease-smooth), color 0.25s var(--ease-smooth), box-shadow 0.25s var(--ease-smooth);
+    }
+
+    .step-pill:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .step-pill.is-active {
+      border-color: var(--cyan-border);
+      background: var(--cyan-soft);
+      color: var(--cyan);
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.15);
+    }
+
+    .step-pill[data-step="embeddings"].is-active {
+      border-color: var(--indigo-border);
+      background: var(--indigo-soft);
+      color: #a5b4fc;
+      box-shadow: 0 0 14px rgba(99, 102, 241, 0.2);
+    }
+
+    .step-pill.is-complete {
+      border-color: var(--emerald-border);
+      background: var(--emerald-soft);
+      color: var(--emerald);
+    }
+
+    .step-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.8;
+    }
+
+    .system-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--emerald-border);
+      background: var(--emerald-soft);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--emerald);
+      white-space: nowrap;
+    }
+
+    .status-pulse {
+      position: relative;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+    }
+
+    .status-pulse::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 1.5px solid var(--emerald);
+      animation: statusRing 2s ease-out infinite;
+    }
+
+    @keyframes statusRing {
+      0% { transform: scale(0.7); opacity: 0.9; }
+      100% { transform: scale(1.9); opacity: 0; }
+    }
+
+    /* WHAT THIS DOES: Centres the main dashboard layout with generous breathing room and presentation padding. */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 36px 24px 72px;
+    }
+
+    /* WHAT THIS DOES: Staggered fade-and-slide-in entrance animation on page load. */
+    .reveal {
+      opacity: 0;
+      transform: translateY(20px);
+      animation: revealUp 0.7s var(--ease-smooth) forwards;
+    }
+
+    .reveal-delay-1 { animation-delay: 0.08s; }
+    .reveal-delay-2 { animation-delay: 0.2s; }
+    .reveal-delay-3 { animation-delay: 0.34s; }
+
+    @keyframes revealUp {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* WHAT THIS DOES: Styles the hero header introducing the two-stage pipeline with a glowing gradient divider. */
+    .hero {
+      margin-bottom: 32px;
+      padding: 8px 4px 24px;
+      position: relative;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 12px;
+    }
+
+    .hero-eyebrow::before {
+      content: "";
+      width: 18px;
+      height: 1px;
+      background: linear-gradient(90deg, var(--cyan), transparent);
+    }
+
+    .hero h1 {
+      margin: 0 0 12px;
+      font-family: var(--font-display);
+      font-size: clamp(30px, 4.4vw, 44px);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.08;
+      background: linear-gradient(115deg, #ffffff 10%, #c7d2fe 55%, #00f0ff 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-copy {
+      margin: 0;
+      max-width: 720px;
+      color: var(--text-secondary);
+      font-size: 15.5px;
+      line-height: 1.6;
+    }
+
+    .hero-flow {
+      margin-top: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .flow-chip {
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-hairline);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .flow-arrow {
+      color: var(--cyan);
+      opacity: 0.7;
+    }
+
+    .hero-accent-line {
+      margin-top: 26px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.55) 25%, rgba(99, 102, 241, 0.65) 65%, rgba(16, 185, 129, 0.45) 88%, transparent);
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.35);
+    }
+
+    /* WHAT THIS DOES: Styles each major stage card with layered glassmorphism, hairline borders, and subtle accent glow. */
+    .stage-card {
+      position: relative;
+      background: var(--bg-surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      box-shadow:
+        0 20px 60px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      transition: border-color 0.3s var(--ease-smooth), box-shadow 0.3s var(--ease-smooth);
+      scroll-margin-top: 84px;
+    }
+
+    .stage-card:hover {
+      border-color: rgba(255, 255, 255, 0.13);
+    }
+
+    .stage-card.is-complete {
+      border-color: rgba(16, 185, 129, 0.28);
+    }
+
+    .stage-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-bottom: 18px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .stage-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    .stage-embeddings .stage-kicker {
+      color: #818cf8;
+    }
+
+    .stage-header h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 24px;
       font-weight: 700;
       letter-spacing: -0.02em;
-      color: var(--text-main);
+      color: var(--text-primary);
     }
 
-    header p {
-      margin: 0;
+    .stage-subtitle {
+      margin: 4px 0 0;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .stage-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      border: 1px solid var(--border-hairline);
+      background: rgba(255, 255, 255, 0.03);
       color: var(--text-muted);
-      font-size: 15px;
+      transition: all 0.25s var(--ease-smooth);
     }
 
-    /* WHAT THIS DOES: Styles each teaching section (Part 1 and Part 2) as a clean white card. */
-    .section-card {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 24px;
-      margin-bottom: 24px;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    .stage-badge.is-done {
+      border-color: var(--emerald-border);
+      background: var(--emerald-soft);
+      color: var(--emerald);
     }
 
-    .section-card h2 {
-      margin: 0 0 18px;
-      font-size: 20px;
-      font-weight: 650;
-      color: var(--text-main);
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--border);
+    /* WHAT THIS DOES: Animated vertical circuit connector carrying a pulsing data packet between Part 1 and Part 2. */
+    .pipeline-connector {
+      position: relative;
+      height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
-    /* WHAT THIS DOES: Spaces out form labels, text boxes, and controls inside each card. */
+    .connector-track {
+      position: relative;
+      width: 2px;
+      height: 100%;
+      background: linear-gradient(180deg, rgba(0, 240, 255, 0.35), rgba(99, 102, 241, 0.35));
+      overflow: hidden;
+      border-radius: 999px;
+    }
+
+    .connector-packet {
+      position: absolute;
+      left: -2px;
+      width: 6px;
+      height: 22px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, transparent, var(--cyan), #ffffff, var(--indigo), transparent);
+      box-shadow: 0 0 12px var(--cyan), 0 0 24px rgba(99, 102, 241, 0.7);
+      animation: packetTravel 2.2s var(--ease-smooth) infinite;
+    }
+
+    @keyframes packetTravel {
+      0% { top: -24px; opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { top: 100%; opacity: 0; }
+    }
+
+    .connector-label {
+      position: absolute;
+      left: 50%;
+      transform: translateX(18px);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-hairline);
+      background: rgba(7, 9, 14, 0.9);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    /* WHAT THIS DOES: Arranges Part 1 inputs neatly with spacious two-column balance on wider screens. */
+    .tokenizer-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
     .field {
       margin-bottom: 18px;
     }
@@ -92,68 +549,147 @@
     }
 
     label.field-label {
-      display: block;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
       font-weight: 600;
-      font-size: 14px;
-      margin-bottom: 6px;
-      color: var(--text-main);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+
+    .field-hint {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 400;
+      letter-spacing: 0;
+      text-transform: none;
+      color: var(--text-muted);
     }
 
     textarea,
     input[type="text"] {
       width: 100%;
-      padding: 10px 12px;
-      border: 1px solid var(--border-strong);
-      border-radius: 8px;
-      background-color: var(--bg-input);
-      color: var(--text-main);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 13.5px;
-      line-height: 1.5;
+      padding: 12px 14px;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.55;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
     }
 
     textarea {
       resize: vertical;
     }
 
-    textarea:focus,
-    input[type="text"]:focus {
-      outline: 2px solid rgba(37, 99, 235, 0.25);
-      border-color: var(--accent);
+    textarea::placeholder,
+    input[type="text"]::placeholder {
+      color: var(--text-muted);
     }
 
-    /* WHAT THIS DOES: Styles action buttons clearly with a light-theme blue accent. */
+    textarea:focus,
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--cyan-border);
+      box-shadow: 0 0 0 3px rgba(0, 240, 255, 0.12);
+      background: rgba(9, 13, 24, 0.94);
+    }
+
+    .stage-embeddings textarea:focus,
+    .stage-embeddings input[type="text"]:focus {
+      border-color: var(--indigo-border);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
+    }
+
+    /* WHAT THIS DOES: Upgraded high-precision primary buttons with gradient sheen, glow, and tactile micro-interactions. */
     .btn {
-      display: inline-block;
-      margin-top: 10px;
-      padding: 9px 16px;
-      border: 1px solid var(--accent);
-      border-radius: 8px;
-      background-color: var(--accent);
-      color: #ffffff;
-      font-family: inherit;
-      font-size: 14px;
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 12px;
+      padding: 10px 18px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--cyan-border);
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.16), rgba(0, 240, 255, 0.06));
+      color: #e6feff;
+      font-family: var(--font-display);
+      font-size: 13.5px;
       font-weight: 600;
+      letter-spacing: 0.01em;
       cursor: pointer;
+      overflow: hidden;
+      transition: transform 0.18s var(--ease-spring), box-shadow 0.22s var(--ease-smooth), border-color 0.22s ease, background 0.22s ease;
+    }
+
+    .btn::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.18) 50%, transparent 80%);
+      transform: translateX(-120%);
+      transition: transform 0.55s var(--ease-smooth);
     }
 
     .btn:hover:not(:disabled) {
-      background-color: var(--accent-hover);
-      border-color: var(--accent-hover);
+      transform: translateY(-1px);
+      border-color: var(--cyan);
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.25), rgba(0, 240, 255, 0.1));
+      box-shadow: 0 0 22px rgba(0, 240, 255, 0.24), 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .btn:hover:not(:disabled)::before {
+      transform: translateX(120%);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(0) scale(0.98);
     }
 
     .btn:disabled {
-      opacity: 0.6;
+      opacity: 0.55;
       cursor: not-allowed;
     }
 
-    /* WHAT THIS DOES: Styles result boxes, the vocabulary slider, tables, chips, notes, and stats. */
+    .btn-indigo {
+      border-color: var(--indigo-border);
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.34), rgba(0, 240, 255, 0.12));
+      color: #f5f7ff;
+    }
+
+    .btn-indigo:hover:not(:disabled) {
+      border-color: #818cf8;
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.48), rgba(0, 240, 255, 0.18));
+      box-shadow: 0 0 24px rgba(99, 102, 241, 0.32), 0 8px 22px rgba(0, 0, 0, 0.35);
+    }
+
+    .btn-orange {
+      border-color: var(--orange-border);
+      background: linear-gradient(135deg, rgba(249, 115, 22, 0.28), rgba(99, 102, 241, 0.14));
+      color: #fff7ed;
+    }
+
+    .btn-orange:hover:not(:disabled) {
+      border-color: var(--orange);
+      background: linear-gradient(135deg, rgba(249, 115, 22, 0.38), rgba(99, 102, 241, 0.2));
+      box-shadow: 0 0 24px rgba(249, 115, 22, 0.28), 0 8px 22px rgba(0, 0, 0, 0.35);
+    }
+
+    /* WHAT THIS DOES: Styles frosted result sub-panels, range slider, tables, and stats readouts. */
     .result-box {
-      margin-top: 12px;
-      padding: 14px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background-color: var(--bg-muted);
+      margin-top: 14px;
+      padding: 16px;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      background: rgba(7, 10, 18, 0.56);
     }
 
     .hidden {
@@ -161,63 +697,122 @@
     }
 
     .slider-panel {
-      margin-bottom: 12px;
-      padding: 10px 12px;
-      background-color: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 6px;
+      margin-bottom: 14px;
+      padding: 12px 14px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
     }
 
     .slider-label {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 13.5px;
+      font-family: var(--font-mono);
+      font-size: 12px;
       font-weight: 600;
-      margin-bottom: 6px;
-      color: var(--text-main);
+      margin-bottom: 8px;
+      color: var(--text-primary);
+    }
+
+    .slider-label span {
+      color: var(--cyan);
     }
 
     input[type="range"] {
       width: 100%;
-      accent-color: var(--accent);
+      appearance: none;
+      -webkit-appearance: none;
+      height: 5px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(0, 240, 255, 0.35), rgba(99, 102, 241, 0.35));
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 2px solid #07090e;
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.7);
+      cursor: pointer;
+      transition: transform 0.15s var(--ease-spring);
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 2px solid #07090e;
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.7);
       cursor: pointer;
     }
 
     .vocab-meta {
       margin: 0 0 10px;
-      font-size: 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
       font-weight: 600;
-      color: var(--text-main);
+      color: var(--text-secondary);
     }
 
     .table-scroll {
-      max-height: 240px;
+      max-height: 256px;
       overflow-y: auto;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      background-color: #ffffff;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      background: rgba(5, 7, 13, 0.72);
     }
 
     table.data-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 13.5px;
+      font-size: 13px;
     }
 
     table.data-table th,
     table.data-table td {
-      padding: 7px 12px;
+      padding: 8px 12px;
       text-align: left;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
     }
 
     table.data-table th {
       position: sticky;
       top: 0;
-      background-color: #eef2f7;
+      z-index: 2;
+      background: rgba(15, 21, 34, 0.96);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
       font-weight: 600;
-      color: var(--text-main);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    table.data-table tbody tr {
+      transition: background-color 0.15s ease;
+    }
+
+    table.data-table tbody tr:hover {
+      background: rgba(0, 240, 255, 0.05);
+    }
+
+    table.data-table tbody tr.row-pop {
+      animation: rowSlideIn 0.28s var(--ease-smooth) both;
+    }
+
+    @keyframes rowSlideIn {
+      from { opacity: 0; transform: translateX(-6px); }
+      to { opacity: 1; transform: translateX(0); }
     }
 
     table.data-table tr:last-child td {
@@ -225,163 +820,395 @@
     }
 
     table.data-table td.mono {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--cyan);
     }
 
+    table.data-table td.score-col {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #a5b4fc;
+    }
+
+    /* WHAT THIS DOES: Styles animated token pills with spring pop-in, dark colour coding by ID, and floating ID hover tooltips. */
     .chips-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 12px;
+      gap: 9px;
+      margin-bottom: 14px;
     }
 
     .token-chip {
+      position: relative;
       display: inline-flex;
       flex-direction: column;
       align-items: center;
-      min-width: 44px;
-      padding: 6px 10px;
-      border-radius: 8px;
+      min-width: 48px;
+      padding: 7px 11px;
+      border-radius: 10px;
       border: 1px solid var(--border-strong);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      color: var(--text-main);
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+      cursor: default;
+      transition: transform 0.18s var(--ease-spring), box-shadow 0.18s ease, border-color 0.18s ease;
+      animation: chipPop 0.36s var(--ease-spring) both;
+    }
+
+    .token-chip:hover {
+      transform: translateY(-3px) scale(1.04);
+      z-index: 10;
+    }
+
+    .token-chip::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%) translateY(4px);
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: #0b1020;
+      border: 1px solid var(--cyan-border);
+      color: var(--text-primary);
+      font-size: 10.5px;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+    }
+
+    .token-chip:hover::after {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @keyframes chipPop {
+      0% { opacity: 0; transform: scale(0.68) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
     }
 
     .token-word {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 700;
       line-height: 1.25;
     }
 
     .token-id {
-      font-size: 11px;
-      color: #374151;
-      margin-top: 2px;
+      font-size: 10px;
+      opacity: 0.78;
+      margin-top: 3px;
     }
 
     .notice-box {
       margin: 0 0 12px;
-      padding: 8px 12px;
-      border-radius: 6px;
-      background-color: #fef3c7;
-      border: 1px solid #f59e0b;
-      color: #92400e;
-      font-size: 13px;
+      padding: 9px 13px;
+      border-radius: var(--radius-sm);
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: #fde68a;
+      font-family: var(--font-mono);
+      font-size: 12px;
       font-weight: 500;
     }
 
     .info-box {
-      margin: 0 0 12px;
-      padding: 8px 12px;
-      border-radius: 6px;
-      background-color: #eff6ff;
-      border: 1px solid #93c5fd;
-      color: #1e3a8a;
-      font-size: 13px;
+      margin: 0 0 14px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--indigo-soft);
+      border: 1px solid var(--indigo-border);
+      color: #c7d2fe;
+      font-family: var(--font-mono);
+      font-size: 12px;
     }
 
     .progress-track {
       width: 100%;
-      height: 8px;
-      margin-top: 6px;
+      height: 6px;
+      margin-top: 8px;
       border-radius: 999px;
-      background-color: #dbeafe;
+      background: rgba(255, 255, 255, 0.08);
       overflow: hidden;
     }
 
     .progress-fill {
       height: 100%;
       width: 0%;
-      background-color: var(--accent);
+      background: linear-gradient(90deg, var(--indigo), var(--cyan));
+      box-shadow: 0 0 12px var(--cyan);
       transition: width 0.15s ease;
     }
 
     .token-stats {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      font-size: 13.5px;
-      color: var(--text-main);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
     }
 
-    .token-stats strong {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    .stat-tile {
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-hairline);
+      background: rgba(255, 255, 255, 0.025);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--cyan);
+      font-variant-numeric: tabular-nums;
     }
 
     .helper-message {
       margin: 0;
-      font-size: 13.5px;
-      color: var(--text-muted);
+      font-size: 13px;
+      color: var(--text-secondary);
     }
 
-    /* WHAT THIS DOES: Lines up the radio button choices and the Embed button side by side. */
+    /* WHAT THIS DOES: Smooth sliding pill toggle for switching between Spelling-based and Meaning-based embeddings. */
     .controls-row {
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 18px;
-      margin-bottom: 14px;
-    }
-
-    .radio-group {
-      display: flex;
-      align-items: center;
+      justify-content: space-between;
       flex-wrap: wrap;
       gap: 16px;
-    }
-
-    .radio-option {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--text-main);
-      cursor: pointer;
-    }
-
-    .radio-option input[type="radio"] {
-      accent-color: var(--accent);
-      cursor: pointer;
+      margin-bottom: 18px;
     }
 
     .controls-row .btn {
       margin-top: 0;
     }
 
-    /* WHAT THIS DOES: Styles the 520px-tall 3D embedding plot area. */
+    .sliding-toggle {
+      position: relative;
+      display: inline-grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(7, 10, 18, 0.85);
+      border: 1px solid var(--border-hairline);
+      box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.5);
+    }
+
+    .sliding-thumb {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: calc(50% - 4px);
+      height: calc(100% - 8px);
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.22), rgba(99, 102, 241, 0.24));
+      border: 1px solid var(--cyan-border);
+      box-shadow: 0 0 16px rgba(0, 240, 255, 0.18);
+      transition: transform 0.3s var(--ease-spring), border-color 0.25s ease, box-shadow 0.25s ease;
+      pointer-events: none;
+    }
+
+    .sliding-toggle.is-meaning .sliding-thumb {
+      transform: translateX(100%);
+      border-color: var(--indigo-border);
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.36), rgba(0, 240, 255, 0.18));
+      box-shadow: 0 0 16px rgba(99, 102, 241, 0.28);
+    }
+
+    .toggle-option {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 7px 16px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.2s ease;
+    }
+
+    .toggle-option input[type="radio"] {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .toggle-option.is-selected {
+      color: var(--text-primary);
+    }
+
+    /* WHAT THIS DOES: Robotics HUD sensor frame around the 520px-tall 3D Plotly chart with corner brackets and radar shimmer. */
+    .hud-frame {
+      position: relative;
+      padding: 10px;
+      border-radius: var(--radius-md);
+      background: rgba(5, 8, 16, 0.78);
+      border: 1px solid var(--border-hairline);
+      animation: ambientBreath 5.5s ease-in-out infinite;
+    }
+
+    @keyframes ambientBreath {
+      0%, 100% {
+        box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.08), 0 0 28px rgba(0, 240, 255, 0.06);
+      }
+      50% {
+        box-shadow: 0 0 0 1px rgba(0, 240, 255, 0.18), 0 0 42px rgba(99, 102, 241, 0.14);
+      }
+    }
+
+    .hud-corner {
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      pointer-events: none;
+      z-index: 6;
+      border-color: var(--cyan);
+      opacity: 0.78;
+    }
+
+    .hud-tl { top: 4px; left: 4px; border-top: 2px solid var(--cyan); border-left: 2px solid var(--cyan); border-top-left-radius: 5px; }
+    .hud-tr { top: 4px; right: 4px; border-top: 2px solid var(--cyan); border-right: 2px solid var(--cyan); border-top-right-radius: 5px; }
+    .hud-bl { bottom: 4px; left: 4px; border-bottom: 2px solid var(--indigo); border-left: 2px solid var(--indigo); border-bottom-left-radius: 5px; }
+    .hud-br { bottom: 4px; right: 4px; border-bottom: 2px solid var(--indigo); border-right: 2px solid var(--indigo); border-bottom-right-radius: 5px; }
+
+    .hud-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 10px 8px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .hud-topbar strong {
+      color: var(--cyan);
+      font-weight: 600;
+    }
+
     .chart-area {
+      position: relative;
       width: 100%;
       height: 520px;
-      border: 1px solid var(--border-strong);
-      border-radius: 8px;
-      background-color: #ffffff;
+      border-radius: var(--radius-sm);
+      background:
+        radial-gradient(circle at 50% 45%, rgba(99, 102, 241, 0.08), transparent 60%),
+        rgba(6, 9, 16, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.05);
       overflow: hidden;
       display: flex;
       align-items: center;
       justify-content: center;
       color: var(--text-muted);
-      font-size: 14px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
       text-align: center;
-      padding: 8px;
+      padding: 12px;
+    }
+
+    .chart-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 8;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: rgba(7, 9, 14, 0.78);
+      backdrop-filter: blur(6px);
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .chart-overlay::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 120px;
+      background: linear-gradient(180deg, transparent, rgba(0, 240, 255, 0.14), transparent);
+      animation: radarScan 1.8s ease-in-out infinite;
+    }
+
+    @keyframes radarScan {
+      0% { top: -120px; }
+      100% { top: 100%; }
+    }
+
+    .neural-ring {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 2px solid rgba(0, 240, 255, 0.25);
+      border-top-color: var(--cyan);
+      border-right-color: var(--indigo);
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .overlay-label {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--cyan);
     }
 
     .sub-heading {
-      margin: 18px 0 10px;
-      font-size: 15.5px;
-      font-weight: 650;
-      color: var(--text-main);
+      margin: 26px 0 12px;
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sub-heading::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      background: linear-gradient(135deg, var(--indigo), var(--cyan));
+    }
+
+    .divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border-strong), transparent);
+      margin: 28px 0 22px;
     }
 
     .vector-preview {
-      margin: 0 0 12px;
-      padding: 8px 10px;
-      border-radius: 6px;
-      background-color: #ffffff;
-      border: 1px solid var(--border);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12.5px;
-      color: var(--text-main);
+      margin: 0 0 14px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(5, 8, 15, 0.9);
+      border: 1px solid var(--indigo-border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #c7d2fe;
       word-break: break-word;
     }
 
@@ -391,103 +1218,228 @@
       height: 10px;
       border-radius: 50%;
       background-color: var(--orange);
-      margin-right: 6px;
+      box-shadow: 0 0 10px var(--orange);
+      margin-right: 7px;
       vertical-align: middle;
-    }
-
-    .divider {
-      height: 1px;
-      background-color: var(--border);
-      margin: 22px 0 18px;
     }
 
     .closest-list {
       margin: 0;
       padding-left: 20px;
       font-size: 13.5px;
+      color: var(--text-primary);
     }
 
     .closest-list li {
-      margin-bottom: 4px;
+      margin-bottom: 6px;
     }
 
     .score-pill {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--indigo-soft);
+      border: 1px solid var(--indigo-border);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
       font-weight: 700;
-      color: var(--accent);
+      color: #a5b4fc;
+      margin-left: 4px;
+    }
+
+    /* WHAT THIS DOES: Adapts the dashboard layout cleanly for tablets and smaller screens. */
+    @media (max-width: 860px) {
+      .tokenizer-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .token-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .connector-label {
+        position: static;
+        transform: none;
+        margin-left: 12px;
+      }
+
+      .topbar-inner {
+        padding: 12px 16px;
+      }
+
+      .container {
+        padding: 24px 16px 56px;
+      }
+
+      .stage-card {
+        padding: 20px;
+      }
+    }
+
+    /* WHAT THIS DOES: Respects user accessibility settings to reduce decorative motion when requested. */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
 <body>
-  <!-- WHAT THIS DOES: Main centred wrapper (max width 1000px) holding the title and both sections. -->
-  <div class="container">
-    <header>
-      <h1>LLM Pipeline Explorer</h1>
-      <p>Interactive teaching tool for how LLMs turn text into tokens and 3D embeddings.</p>
+  <!-- WHAT THIS DOES: Layered obsidian ambient glow and faint animated dot-matrix blueprint background. -->
+  <div class="lab-backdrop" aria-hidden="true"></div>
+  <div class="dot-grid" aria-hidden="true"></div>
+
+  <!-- WHAT THIS DOES: Minimalist sticky navigation bar with geometric logo, step links, and live status badge. -->
+  <nav class="topbar" aria-label="Pipeline navigation">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2L20.66 7V17L12 22L3.34 17V7L12 2Z" stroke="#00F0FF" stroke-width="1.6"/>
+            <path d="M12 6L17.2 9V15L12 18L6.8 15V9L12 6Z" stroke="#6366F1" stroke-width="1.4"/>
+            <circle cx="12" cy="12" r="2.2" fill="#00F0FF"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">LLM Pipeline Explorer</span>
+          <span class="brand-sub">AI &amp; Robotics Lab</span>
+        </span>
+      </a>
+
+      <div class="nav-steps">
+        <a id="nav-step-1" class="step-pill is-active" data-step="tokenizer" href="#part-1">
+          <span class="step-dot"></span>01 // TOKENIZER
+        </a>
+        <a id="nav-step-2" class="step-pill" data-step="embeddings" href="#part-2">
+          <span class="step-dot"></span>02 // EMBEDDINGS
+        </a>
+      </div>
+
+      <div class="system-status">
+        <span class="status-pulse" aria-hidden="true"></span>
+        SYSTEM ONLINE
+      </div>
+    </div>
+  </nav>
+
+  <!-- WHAT THIS DOES: Main centred container holding the hero intro, Stage 1 card, animated connector, and Stage 2 card. -->
+  <main id="top" class="container">
+    <header class="hero reveal reveal-delay-1">
+      <div class="hero-eyebrow">Interactive Neural Pipeline Telemetry</div>
+      <h1>From Raw Text to 3D Meaning Space</h1>
+      <p class="hero-copy">
+        Inspect how a language model breaks sentences into numbered token pieces, compresses them into dense numerical vectors, and maps their relationships inside a live 3D sensor space.
+      </p>
+      <div class="hero-flow" aria-hidden="true">
+        <span class="flow-chip">RAW TEXT</span>
+        <span class="flow-arrow">&rarr;</span>
+        <span class="flow-chip">TOKEN IDs</span>
+        <span class="flow-arrow">&rarr;</span>
+        <span class="flow-chip">VECTORS</span>
+        <span class="flow-arrow">&rarr;</span>
+        <span class="flow-chip">3D SPACE</span>
+      </div>
+      <div class="hero-accent-line" aria-hidden="true"></div>
     </header>
 
-    <!-- WHAT THIS DOES: Part 1 — Tokenizer controls for building a vocabulary, pruning it with a slider, and encoding a sentence. -->
-    <section class="section-card" aria-labelledby="tokenizer-heading">
-      <h2 id="tokenizer-heading">Part 1: Tokenizer</h2>
+    <!-- WHAT THIS DOES: Part 1 — Tokenizer card for building the vocabulary, pruning with the slider, and encoding a sentence. -->
+    <section id="part-1" class="stage-card reveal reveal-delay-2" aria-labelledby="tokenizer-heading">
+      <div class="stage-header">
+        <div>
+          <span class="stage-kicker">01 // Stage One</span>
+          <h2 id="tokenizer-heading">Tokenizer</h2>
+          <p class="stage-subtitle">Build a frequency-ranked vocabulary and encode sentences into colour-coded token IDs.</p>
+        </div>
+        <span id="stage-1-badge" class="stage-badge">STANDBY</span>
+      </div>
 
-      <div class="field">
-        <label class="field-label" for="training-sentences">Training sentences</label>
-        <textarea id="training-sentences" rows="6">The cat sat on the mat.
+      <div class="tokenizer-grid">
+        <div class="field">
+          <label class="field-label" for="training-sentences">
+            <span>Training sentences</span>
+            <span class="field-hint">Corpus input</span>
+          </label>
+          <textarea id="training-sentences" rows="6">The cat sat on the mat.
 The dog ran in the park.
 A small bird sang a song.
 The sun is bright today.
 Students read books in class.
 We learn how words work.</textarea>
-        <button id="build-vocab-btn" class="btn" type="button">Build vocabulary</button>
+          <button id="build-vocab-btn" class="btn" type="button">Build vocabulary</button>
 
-        <div id="vocab-output" class="result-box hidden">
-          <div id="vocab-slider-panel" class="slider-panel hidden">
-            <div class="slider-label">
-              <label for="words-kept-slider">Words kept: <span id="words-kept-label">0 of 0</span></label>
+          <div id="vocab-output" class="result-box hidden">
+            <div id="vocab-slider-panel" class="slider-panel hidden">
+              <div class="slider-label">
+                <label for="words-kept-slider">Words kept:</label>
+                <span id="words-kept-label">0 of 0</span>
+              </div>
+              <input id="words-kept-slider" type="range" min="0" max="0" value="0">
             </div>
-            <input id="words-kept-slider" type="range" min="0" max="0" value="0">
-          </div>
 
-          <p id="vocab-size" class="vocab-meta"></p>
-          <div class="table-scroll">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>token</th>
-                  <th>count</th>
-                </tr>
-              </thead>
-              <tbody id="vocab-table-body"></tbody>
-            </table>
+            <p id="vocab-size" class="vocab-meta"></p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>token</th>
+                    <th>count</th>
+                  </tr>
+                </thead>
+                <tbody id="vocab-table-body"></tbody>
+              </table>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="field">
-        <label class="field-label" for="encode-sentence">Encode a sentence</label>
-        <input
-          id="encode-sentence"
-          type="text"
-          value="The cat sat on the sofa."
-        >
-        <button id="tokenize-btn" class="btn" type="button">Tokenize</button>
+        <div class="field">
+          <label class="field-label" for="encode-sentence">
+            <span>Encode a sentence</span>
+            <span class="field-hint">Live token preview</span>
+          </label>
+          <input
+            id="encode-sentence"
+            type="text"
+            value="The cat sat on the sofa."
+          >
+          <button id="tokenize-btn" class="btn" type="button">Tokenize</button>
 
-        <div id="tokenize-output" class="result-box hidden">
-          <p id="tokenize-message" class="helper-message hidden"></p>
-          <div id="chips-container" class="chips-row"></div>
-          <p id="unk-note" class="notice-box hidden">unknown words are broken into smaller pieces</p>
-          <div id="token-stats" class="token-stats"></div>
+          <div id="tokenize-output" class="result-box hidden">
+            <p id="tokenize-message" class="helper-message hidden"></p>
+            <div id="chips-container" class="chips-row"></div>
+            <p id="unk-note" class="notice-box hidden">unknown words are broken into smaller pieces</p>
+            <div id="token-stats" class="token-stats"></div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- WHAT THIS DOES: Part 2 — Controls for embedding sentences, plotting them in 3D, viewing closest pairs, and trying your own text. -->
-    <section class="section-card" aria-labelledby="embeddings-heading">
-      <h2 id="embeddings-heading">Part 2: Embeddings in 3D</h2>
+    <!-- WHAT THIS DOES: Animated glowing circuit connector showing data packets flowing from Tokenizer to Embeddings. -->
+    <div class="pipeline-connector" aria-hidden="true">
+      <div class="connector-track">
+        <span class="connector-packet"></span>
+      </div>
+      <span class="connector-label">Token Stream &rarr; Vector Space</span>
+    </div>
+
+    <!-- WHAT THIS DOES: Part 2 — Embeddings in 3D card with sliding pill toggle, HUD sensor plot frame, Closest pairs, and Stage 7 tester. -->
+    <section id="part-2" class="stage-card stage-embeddings reveal reveal-delay-3" aria-labelledby="embeddings-heading">
+      <div class="stage-header">
+        <div>
+          <span class="stage-kicker">02 // Stage Two</span>
+          <h2 id="embeddings-heading">Embeddings in 3D</h2>
+          <p class="stage-subtitle">Project spelling trigrams or transformer meaning vectors into interactive 3D space.</p>
+        </div>
+        <span id="stage-2-badge" class="stage-badge">STANDBY</span>
+      </div>
 
       <div class="field">
-        <label class="field-label" for="embedding-sentences">Sentences (one per line)</label>
+        <label class="field-label" for="embedding-sentences">
+          <span>Sentences (one per line)</span>
+          <span class="field-hint">Minimum 4 required</span>
+        </label>
         <textarea id="embedding-sentences" rows="8">The cat sat on the mat.
 A kitten rested on the rug.
 The bat sat on the mat.
@@ -499,18 +1451,19 @@ Share prices fell sharply.</textarea>
       </div>
 
       <div class="controls-row">
-        <div class="radio-group" role="radiogroup" aria-label="Embedding method">
-          <label class="radio-option">
+        <div id="embed-toggle" class="sliding-toggle" role="radiogroup" aria-label="Embedding method">
+          <span class="sliding-thumb" aria-hidden="true"></span>
+          <label class="toggle-option is-selected" data-mode="spelling">
             <input type="radio" name="embed-mode" value="spelling" checked>
             <span>Spelling-based</span>
           </label>
-          <label class="radio-option">
+          <label class="toggle-option" data-mode="meaning">
             <input type="radio" name="embed-mode" value="meaning">
             <span>Meaning-based</span>
           </label>
         </div>
 
-        <button id="embed-plot-btn" class="btn" type="button">Embed and plot</button>
+        <button id="embed-plot-btn" class="btn btn-indigo" type="button">Embed and plot</button>
       </div>
 
       <div id="embed-status" class="info-box hidden">
@@ -522,8 +1475,25 @@ Share prices fell sharply.</textarea>
 
       <div id="embed-warning" class="notice-box hidden"></div>
 
-      <div id="chart-area" class="chart-area" aria-label="3D embeddings chart area">
-        Click "Embed and plot" to compute embeddings and draw the 3D chart.
+      <div class="hud-frame">
+        <span class="hud-corner hud-tl" aria-hidden="true"></span>
+        <span class="hud-corner hud-tr" aria-hidden="true"></span>
+        <span class="hud-corner hud-bl" aria-hidden="true"></span>
+        <span class="hud-corner hud-br" aria-hidden="true"></span>
+
+        <div class="hud-topbar">
+          <span>SENSOR // <strong>3D PCA PROJECTION</strong></span>
+          <span id="hud-telemetry">MODE: IDLE · VECTORS: 0</span>
+        </div>
+
+        <div id="chart-area" class="chart-area" aria-label="3D embeddings chart area">
+          <span>Click "Embed and plot" to compute embeddings and initialize the 3D sensor plot.</span>
+        </div>
+
+        <div id="chart-overlay" class="chart-overlay hidden" aria-hidden="true">
+          <div class="neural-ring"></div>
+          <span id="chart-overlay-text" class="overlay-label">Scanning vector manifold...</span>
+        </div>
       </div>
 
       <div id="closest-pairs-section" class="hidden">
@@ -546,19 +1516,22 @@ Share prices fell sharply.</textarea>
       <div class="divider"></div>
 
       <div class="field">
-        <label class="field-label" for="custom-sentence">Try your own word or sentence</label>
+        <label class="field-label" for="custom-sentence">
+          <span>Try your own word or sentence</span>
+          <span class="field-hint">Live probe &amp; vector lock</span>
+        </label>
         <input
           id="custom-sentence"
           type="text"
           placeholder="Type a word or sentence, e.g. A puppy slept on the blanket."
         >
-        <button id="add-custom-btn" class="btn" type="button">Tokenize, embed &amp; add to plot</button>
+        <button id="add-custom-btn" class="btn btn-orange" type="button">Tokenize, embed &amp; add to plot</button>
 
         <div id="custom-output" class="result-box hidden">
           <p id="custom-message" class="helper-message hidden"></p>
           <div id="custom-chips" class="chips-row"></div>
           <p id="custom-unk-note" class="notice-box hidden">unknown words are broken into smaller pieces</p>
-          <div id="custom-stats" class="token-stats" style="margin-bottom: 12px;"></div>
+          <div id="custom-stats" class="token-stats" style="margin-bottom: 14px;"></div>
 
           <div id="custom-embed-details" class="hidden">
             <p class="vocab-meta" style="margin-bottom: 6px;">
@@ -572,10 +1545,10 @@ Share prices fell sharply.</textarea>
         </div>
       </div>
     </section>
-  </div>
+  </main>
 
   <script>
-    // WHAT THIS DOES: Holds shared app state for the vocabulary, slider, tokenized flag, plot data, and loaded AI model.
+    // WHAT THIS DOES: Holds shared app state for the vocabulary, slider, tokenized flag, plot data, pulsing ring timer, and loaded AI model.
     let allSortedWords = [];
     let vocabulary = [];
     let tokenToId = {};
@@ -586,8 +1559,16 @@ Share prices fell sharply.</textarea>
     let currentMode = "spelling";
     let highlightedIndex = -1;
     let meaningExtractor = null;
+    let pulseIntervalId = null;
 
-    // WHAT THIS DOES: Grabs references to all inputs, buttons, tables, and chart elements in Parts 1 and 2.
+    // WHAT THIS DOES: Grabs references to all inputs, buttons, navigation pills, HUD overlays, tables, and chart elements.
+    const navStep1 = document.getElementById("nav-step-1");
+    const navStep2 = document.getElementById("nav-step-2");
+    const part1Section = document.getElementById("part-1");
+    const part2Section = document.getElementById("part-2");
+    const stage1Badge = document.getElementById("stage-1-badge");
+    const stage2Badge = document.getElementById("stage-2-badge");
+
     const trainingInput = document.getElementById("training-sentences");
     const buildVocabBtn = document.getElementById("build-vocab-btn");
     const vocabOutput = document.getElementById("vocab-output");
@@ -606,13 +1587,18 @@ Share prices fell sharply.</textarea>
     const tokenStats = document.getElementById("token-stats");
 
     const embeddingSentencesInput = document.getElementById("embedding-sentences");
+    const embedToggle = document.getElementById("embed-toggle");
+    const toggleOptions = document.querySelectorAll(".toggle-option");
     const embedPlotBtn = document.getElementById("embed-plot-btn");
     const embedStatus = document.getElementById("embed-status");
     const embedStatusText = document.getElementById("embed-status-text");
     const embedProgressTrack = document.getElementById("embed-progress-track");
     const embedProgressFill = document.getElementById("embed-progress-fill");
     const embedWarning = document.getElementById("embed-warning");
+    const hudTelemetry = document.getElementById("hud-telemetry");
     const chartArea = document.getElementById("chart-area");
+    const chartOverlay = document.getElementById("chart-overlay");
+    const chartOverlayText = document.getElementById("chart-overlay-text");
     const closestPairsSection = document.getElementById("closest-pairs-section");
     const closestPairsBody = document.getElementById("closest-pairs-body");
 
@@ -627,6 +1613,38 @@ Share prices fell sharply.</textarea>
     const customVectorPreview = document.getElementById("custom-vector-preview");
     const customClosestList = document.getElementById("custom-closest-list");
 
+    // WHAT THIS DOES: Updates the top navigation step indicators when a stage finishes or the user scrolls.
+    function markStageComplete(stageNumber) {
+      if (stageNumber === 1) {
+        part1Section.classList.add("is-complete");
+        stage1Badge.textContent = "READY";
+        stage1Badge.classList.add("is-done");
+        navStep1.classList.add("is-complete");
+      } else if (stageNumber === 2) {
+        part2Section.classList.add("is-complete");
+        stage2Badge.textContent = "ACTIVE";
+        stage2Badge.classList.add("is-done");
+        navStep2.classList.add("is-complete");
+      }
+    }
+
+    // WHAT THIS DOES: Highlights the matching step pill in the top bar as you scroll between Part 1 and Part 2.
+    function updateActiveNavOnScroll() {
+      const part2Rect = part2Section.getBoundingClientRect();
+      const viewingPart2 = part2Rect.top < window.innerHeight * 0.45;
+      navStep1.classList.toggle("is-active", !viewingPart2);
+      navStep2.classList.toggle("is-active", viewingPart2);
+    }
+
+    // WHAT THIS DOES: Syncs the visual sliding pill toggle with whichever embedding radio button is checked.
+    function syncToggleVisuals() {
+      const mode = getSelectedEmbedMode();
+      embedToggle.classList.toggle("is-meaning", mode === "meaning");
+      toggleOptions.forEach((label) => {
+        label.classList.toggle("is-selected", label.dataset.mode === mode);
+      });
+    }
+
     // WHAT THIS DOES: Turns raw text into a clean list of lowercase tokens with spaces around punctuation.
     function splitTextIntoTokens(text) {
       // Step 1: Make all text lowercase.
@@ -640,7 +1658,7 @@ Share prices fell sharply.</textarea>
     }
 
     // WHAT THIS DOES: Rebuilds the visible vocabulary table using only the top N most frequent words.
-    function applyVocabularyLimit(wordsKept) {
+    function applyVocabularyLimit(wordsKept, animateRows = false) {
       const totalWords = allSortedWords.length;
       const safeCount = Math.max(0, Math.min(wordsKept, totalWords));
 
@@ -659,8 +1677,12 @@ Share prices fell sharply.</textarea>
       vocabSizeText.textContent = "Vocabulary size: " + vocabulary.length + " tokens (including [UNK])";
       vocabTableBody.innerHTML = "";
 
-      for (const row of vocabulary) {
+      vocabulary.forEach((row, idx) => {
         const tr = document.createElement("tr");
+        if (animateRows && idx < 18) {
+          tr.className = "row-pop";
+          tr.style.animationDelay = (idx * 18) + "ms";
+        }
 
         const idCell = document.createElement("td");
         idCell.className = "mono";
@@ -678,7 +1700,7 @@ Share prices fell sharply.</textarea>
         tr.appendChild(tokenCell);
         tr.appendChild(countCell);
         vocabTableBody.appendChild(tr);
-      }
+      });
     }
 
     // WHAT THIS DOES: Counts word frequencies from training sentences, sets up the slider, and shows the table.
@@ -704,28 +1726,33 @@ Share prices fell sharply.</textarea>
       wordsKeptSlider.value = totalWords;
       wordsKeptSlider.disabled = totalWords === 0;
 
-      applyVocabularyLimit(totalWords);
+      applyVocabularyLimit(totalWords, true);
       vocabSliderPanel.classList.remove("hidden");
       vocabOutput.classList.remove("hidden");
+      markStageComplete(1);
 
       // If a sentence was already tokenized, update its chips to match the new vocabulary.
       if (hasTokenizedOnce) {
-        tokenizeSentence();
+        tokenizeSentence(false);
       }
     }
 
-    // WHAT THIS DOES: Picks a consistent light background and border colour from a token's ID.
+    // WHAT THIS DOES: Picks a consistent neon-tinted dark glass colour set from a token's ID.
     function getChipColours(id) {
       if (id === 0) {
         return {
-          background: "#fde68a",
-          border: "#d97706"
+          background: "rgba(245, 158, 11, 0.16)",
+          border: "rgba(245, 158, 11, 0.55)",
+          text: "#fde68a",
+          glow: "rgba(245, 158, 11, 0.2)"
         };
       }
       const hue = Math.round((id * 137.508) % 360);
       return {
-        background: "hsl(" + hue + ", 75%, 89%)",
-        border: "hsl(" + hue + ", 50%, 62%)"
+        background: "hsla(" + hue + ", 78%, 58%, 0.14)",
+        border: "hsla(" + hue + ", 85%, 64%, 0.52)",
+        text: "hsl(" + hue + ", 90%, 84%)",
+        glow: "hsla(" + hue + ", 90%, 60%, 0.22)"
       };
     }
 
@@ -752,18 +1779,28 @@ Share prices fell sharply.</textarea>
       return { outputTokens: outputTokens, foundUnknownWord: foundUnknownWord };
     }
 
-    // WHAT THIS DOES: Reusable helper that renders token chips, the unknown-word note, and token stats into any container.
-    function renderTokenizedResult(rawSentence, targetChips, targetNote, targetStats) {
+    // WHAT THIS DOES: Reusable helper that renders animated token chips with hover tooltips, unknown note, and metric tiles.
+    function renderTokenizedResult(rawSentence, targetChips, targetNote, targetStats, animateStagger = true) {
       const result = encodeTextToTokens(rawSentence);
       targetChips.innerHTML = "";
       targetStats.innerHTML = "";
 
-      for (const token of result.outputTokens) {
+      result.outputTokens.forEach((token, index) => {
         const chip = document.createElement("div");
         chip.className = "token-chip";
         const colours = getChipColours(token.id);
         chip.style.backgroundColor = colours.background;
         chip.style.borderColor = colours.border;
+        chip.style.color = colours.text;
+        chip.style.boxShadow = "0 4px 14px " + colours.glow;
+        chip.setAttribute("data-tooltip", "token: " + token.text + " · ID " + token.id);
+        chip.title = "token: " + token.text + " (ID " + token.id + ")";
+
+        if (animateStagger) {
+          chip.style.animationDelay = Math.min(index * 45, 550) + "ms";
+        } else {
+          chip.style.animation = "none";
+        }
 
         const wordSpan = document.createElement("span");
         wordSpan.className = "token-word";
@@ -776,7 +1813,7 @@ Share prices fell sharply.</textarea>
         chip.appendChild(wordSpan);
         chip.appendChild(idSpan);
         targetChips.appendChild(chip);
-      }
+      });
 
       if (result.foundUnknownWord) {
         targetNote.classList.remove("hidden");
@@ -791,18 +1828,29 @@ Share prices fell sharply.</textarea>
       const statItems = [
         ["Characters", charCount],
         ["Tokens", tokenCount],
-        ["Characters per token", charsPerToken]
+        ["Chars / Token", charsPerToken]
       ];
 
       for (const [label, value] of statItems) {
-        const span = document.createElement("span");
-        span.innerHTML = label + ": <strong>" + value + "</strong>";
-        targetStats.appendChild(span);
+        const tile = document.createElement("div");
+        tile.className = "stat-tile";
+
+        const labelEl = document.createElement("span");
+        labelEl.className = "stat-label";
+        labelEl.textContent = label;
+
+        const valEl = document.createElement("span");
+        valEl.className = "stat-value";
+        valEl.textContent = value;
+
+        tile.appendChild(labelEl);
+        tile.appendChild(valEl);
+        targetStats.appendChild(tile);
       }
     }
 
     // WHAT THIS DOES: Handles the Part 1 Tokenize button click and displays chips and stats.
-    function tokenizeSentence() {
+    function tokenizeSentence(animateStagger = true) {
       tokenizeOutput.classList.remove("hidden");
       chipsContainer.innerHTML = "";
       tokenStats.innerHTML = "";
@@ -823,15 +1871,16 @@ Share prices fell sharply.</textarea>
 
       tokenizeMessage.classList.add("hidden");
       hasTokenizedOnce = true;
-      renderTokenizedResult(rawSentence, chipsContainer, unkNote, tokenStats);
+      renderTokenizedResult(rawSentence, chipsContainer, unkNote, tokenStats, animateStagger);
+      markStageComplete(1);
     }
 
     // WHAT THIS DOES: Re-runs vocabulary filtering and re-tokenizes live whenever the Words kept slider moves.
     function handleWordsKeptChange() {
       const kept = parseInt(wordsKeptSlider.value, 10);
-      applyVocabularyLimit(kept);
+      applyVocabularyLimit(kept, false);
       if (hasTokenizedOnce) {
-        tokenizeSentence();
+        tokenizeSentence(false);
       }
     }
 
@@ -926,6 +1975,7 @@ Share prices fell sharply.</textarea>
                 const pct = Math.round(info.progress);
                 const fileName = info.file ? " (" + info.file + ")" : "";
                 showEmbedStatus("Downloading model" + fileName + ": " + pct + "%", pct);
+                chartOverlayText.textContent = "Downloading model " + pct + "%...";
               } else if (info.status) {
                 showEmbedStatus("Model status: " + info.status, null);
               }
@@ -935,6 +1985,7 @@ Share prices fell sharply.</textarea>
       }
 
       showEmbedStatus("Computing meaning-based embeddings...", 100);
+      chartOverlayText.textContent = "Computing neural embeddings...";
       const output = await meaningExtractor(sentences, { pooling: "mean", normalize: true });
       const dim = output.dims[1];
       const flatData = output.data;
@@ -993,7 +2044,6 @@ Share prices fell sharply.</textarea>
 
       // Step 2: Find the 3 main directions (x, y, z) one at a time using simple power iteration.
       for (let axis = 0; axis < 3; axis++) {
-        // Start with a simple non-zero direction guess.
         let direction = new Array(dims).fill(0).map((_, j) => Math.sin(j * (axis + 1) + 1));
         direction = normalizeVector(direction);
 
@@ -1060,8 +2110,37 @@ Share prices fell sharply.</textarea>
       embedWarning.classList.add("hidden");
     }
 
-    // WHAT THIS DOES: Draws the interactive 3D scatter plot with Plotly.js, optionally highlighting one added dot in orange.
+    // WHAT THIS DOES: Stops any active pulsing halo timer on the highlighted custom 3D point.
+    function stopHighlightPulse() {
+      if (pulseIntervalId !== null) {
+        clearInterval(pulseIntervalId);
+        pulseIntervalId = null;
+      }
+    }
+
+    // WHAT THIS DOES: Animates a gentle pulsing ring around the newly added orange point inside the 3D chart.
+    function startHighlightPulse(pulseTraceIndex) {
+      stopHighlightPulse();
+      let phase = 0;
+      pulseIntervalId = setInterval(() => {
+        if (typeof Plotly === "undefined" || !chartArea.data || !chartArea.data[pulseTraceIndex]) {
+          stopHighlightPulse();
+          return;
+        }
+        phase += 0.32;
+        const size = 22 + Math.sin(phase) * 9;
+        const opacity = 0.45 - Math.sin(phase) * 0.22;
+        Plotly.restyle(chartArea, {
+          "marker.size": [[size]],
+          "marker.opacity": [opacity]
+        }, [pulseTraceIndex]).catch(() => stopHighlightPulse());
+      }, 90);
+    }
+
+    // WHAT THIS DOES: Draws the dark-themed Plotly 3D scatter plot, optionally adding a pulsing orange highlight dot and camera drift.
     function draw3DChart(sentences, points3D, modeLabel, highlightIdx) {
+      stopHighlightPulse();
+
       if (typeof Plotly === "undefined") {
         chartArea.textContent = "Could not load Plotly.js from cdn.plot.ly. Check your internet connection.";
         return;
@@ -1109,18 +2188,44 @@ Share prices fell sharply.</textarea>
           z: regularZ,
           text: regularLabels,
           textposition: "top center",
-          textfont: { size: 11, color: "#1f2937" },
+          textfont: { family: "JetBrains Mono, monospace", size: 10.5, color: "#cbd5e1" },
           hovertext: regularHover,
           hoverinfo: "text",
+          hoverlabel: {
+            bgcolor: "#0b1020",
+            bordercolor: "#00f0ff",
+            font: { family: "Inter, sans-serif", size: 12, color: "#eef2ff" }
+          },
           marker: {
             size: 7,
-            color: "#2563eb",
-            opacity: 0.9
+            color: "#00f0ff",
+            opacity: 0.92,
+            line: { color: "#6366f1", width: 1.5 }
           }
         }
       ];
 
+      let pulseTraceIndex = -1;
       if (customX.length > 0) {
+        // Outer translucent ring trace that pulses around the newly added dot.
+        pulseTraceIndex = traces.length;
+        traces.push({
+          name: "Lock ring",
+          type: "scatter3d",
+          mode: "markers",
+          x: customX,
+          y: customY,
+          z: customZ,
+          hoverinfo: "skip",
+          showlegend: false,
+          marker: {
+            size: [22],
+            color: "#f97316",
+            opacity: 0.35,
+            line: { color: "#fb923c", width: 2 }
+          }
+        });
+
         traces.push({
           name: "Your added text",
           type: "scatter3d",
@@ -1130,35 +2235,73 @@ Share prices fell sharply.</textarea>
           z: customZ,
           text: customLabels,
           textposition: "top center",
-          textfont: { size: 12, color: "#c2410c" },
+          textfont: { family: "JetBrains Mono, monospace", size: 11.5, color: "#fdba74" },
           hovertext: customHover,
           hoverinfo: "text",
+          hoverlabel: {
+            bgcolor: "#1c0e06",
+            bordercolor: "#f97316",
+            font: { family: "Inter, sans-serif", size: 12, color: "#fff7ed" }
+          },
           marker: {
             size: 13,
             color: "#f97316",
             opacity: 1,
-            line: { color: "#9a3412", width: 2 }
+            line: { color: "#ffedd5", width: 2 }
           }
         });
       }
 
+      const axisStyle = {
+        gridcolor: "rgba(255, 255, 255, 0.08)",
+        zerolinecolor: "rgba(0, 240, 255, 0.25)",
+        color: "#647087",
+        backgroundcolor: "rgba(10, 14, 24, 0.45)",
+        showbackground: true,
+        tickfont: { family: "JetBrains Mono, monospace", size: 10, color: "#647087" },
+        titlefont: { family: "JetBrains Mono, monospace", size: 11, color: "#00f0ff" }
+      };
+
       const layout = {
+        paper_bgcolor: "rgba(0, 0, 0, 0)",
+        plot_bgcolor: "rgba(0, 0, 0, 0)",
         title: {
-          text: "Sentence Embeddings (" + modeLabel + ")",
-          font: { size: 15, color: "#1f2937" }
+          text: modeLabel,
+          x: 0.02,
+          xanchor: "left",
+          font: { family: "Space Grotesk, sans-serif", size: 14, color: "#eef2ff" }
         },
-        margin: { l: 0, r: 0, b: 0, t: 38 },
+        margin: { l: 0, r: 0, b: 0, t: 46 },
         showlegend: customX.length > 0,
-        legend: { x: 0.02, y: 0.96 },
+        legend: {
+          x: 0.02,
+          y: 0.96,
+          bgcolor: "rgba(7, 10, 18, 0.72)",
+          bordercolor: "rgba(255, 255, 255, 0.1)",
+          borderwidth: 1,
+          font: { family: "JetBrains Mono, monospace", size: 11, color: "#cbd5e1" }
+        },
         scene: {
-          xaxis: { title: "X", showgrid: true, zeroline: true },
-          yaxis: { title: "Y", showgrid: true, zeroline: true },
-          zaxis: { title: "Z", showgrid: true, zeroline: true }
+          xaxis: Object.assign({ title: "PC1 · X" }, axisStyle),
+          yaxis: Object.assign({ title: "PC2 · Y" }, axisStyle),
+          zaxis: Object.assign({ title: "PC3 · Z" }, axisStyle),
+          camera: {
+            eye: highlightIdx >= 0
+              ? { x: 1.55, y: 1.35, z: 1.05 }
+              : { x: 1.75, y: 1.65, z: 1.25 }
+          }
         }
       };
 
       chartArea.innerHTML = "";
-      Plotly.newPlot(chartArea, traces, layout, { responsive: true });
+      Plotly.newPlot(chartArea, traces, layout, {
+        responsive: true,
+        displaylogo: false
+      }).then(() => {
+        if (pulseTraceIndex >= 0) {
+          startHighlightPulse(pulseTraceIndex);
+        }
+      });
     }
 
     // WHAT THIS DOES: Calculates cosine similarity for every pair and displays the 5 closest sentence pairs.
@@ -1181,6 +2324,8 @@ Share prices fell sharply.</textarea>
       closestPairsBody.innerHTML = "";
       topFive.forEach((pair, index) => {
         const tr = document.createElement("tr");
+        tr.className = "row-pop";
+        tr.style.animationDelay = (index * 45) + "ms";
 
         const rankTd = document.createElement("td");
         rankTd.className = "mono";
@@ -1193,7 +2338,7 @@ Share prices fell sharply.</textarea>
         bTd.textContent = pair.sentenceB;
 
         const scoreTd = document.createElement("td");
-        scoreTd.className = "mono";
+        scoreTd.className = "score-col";
         scoreTd.textContent = pair.score.toFixed(3);
 
         tr.appendChild(rankTd);
@@ -1206,7 +2351,7 @@ Share prices fell sharply.</textarea>
       closestPairsSection.classList.remove("hidden");
     }
 
-    // WHAT THIS DOES: Runs the full embedding pipeline (spelling or meaning with automatic fallback) and redraws plot & table.
+    // WHAT THIS DOES: Runs the full embedding pipeline (spelling or meaning with automatic fallback), radar shimmer, and chart redraw.
     async function runEmbedAndPlot(options = {}) {
       const sentences = getEmbeddingSentences();
       hideEmbedWarning();
@@ -1218,6 +2363,10 @@ Share prices fell sharply.</textarea>
 
       embedPlotBtn.disabled = true;
       addCustomBtn.disabled = true;
+      chartOverlayText.textContent = getSelectedEmbedMode() === "meaning"
+        ? "Initializing transformer model..."
+        : "Computing 64-dim trigram vectors...";
+      chartOverlay.classList.remove("hidden");
 
       let chosenMode = getSelectedEmbedMode();
       let vectors = [];
@@ -1232,30 +2381,39 @@ Share prices fell sharply.</textarea>
             vectors = embedSentencesSpelling(sentences);
           }
         } else {
+          // Brief pause so the radar scan pulse feels crisp and visible in fast local spelling mode.
+          await new Promise((resolve) => setTimeout(resolve, 260));
           vectors = embedSentencesSpelling(sentences);
         }
       } finally {
         hideEmbedStatus();
+        chartOverlay.classList.add("hidden");
         embedPlotBtn.disabled = false;
         addCustomBtn.disabled = false;
       }
 
       const points3D = reduceVectorsTo3D(vectors);
       const modeLabel = chosenMode === "meaning"
-        ? "Meaning-based (all-MiniLM-L6-v2)"
-        : "Spelling-based (64-number trigram hash)";
+        ? "Meaning-based · all-MiniLM-L6-v2"
+        : "Spelling-based · 64-dim trigram hash";
 
       currentSentences = sentences;
       currentVectors = vectors;
       currentMode = chosenMode;
       highlightedIndex = typeof options.highlightIndex === "number" ? options.highlightIndex : -1;
 
+      hudTelemetry.textContent =
+        "MODE: " + chosenMode.toUpperCase() +
+        " · DIM: " + vectors[0].length +
+        " · VECTORS: " + sentences.length;
+
       draw3DChart(sentences, points3D, modeLabel, highlightedIndex);
       renderClosestPairsTable(sentences, vectors);
+      markStageComplete(2);
       return true;
     }
 
-    // WHAT THIS DOES: Handles Stage 7 — tokenizes custom text, adds it to the list, replots it orange, and shows its 3 closest matches.
+    // WHAT THIS DOES: Handles Stage 7 — tokenizes custom text, adds it to the list, replots it as a pulsing orange dot, and lists its 3 closest matches.
     async function handleAddCustomText() {
       const customText = customSentenceInput.value.trim();
       customOutput.classList.remove("hidden");
@@ -1278,7 +2436,7 @@ Share prices fell sharply.</textarea>
       }
 
       // 1. Show its token chips by reusing the existing tokenizer helper.
-      renderTokenizedResult(customText, customChips, customUnkNote, customStats);
+      renderTokenizedResult(customText, customChips, customUnkNote, customStats, true);
 
       // 2. Add it to the sentence list text box and redraw the chart using the existing pipeline.
       const existingSentences = getEmbeddingSentences();
@@ -1294,7 +2452,8 @@ Share prices fell sharply.</textarea>
       // Show the first 8 numbers of its full embedding vector.
       const newVector = currentVectors[newIndex];
       const firstEight = newVector.slice(0, 8).map((num) => num.toFixed(3));
-      customVectorPreview.textContent = "[" + firstEight.join(", ") + (newVector.length > 8 ? ", ..." : "") + "] (" + newVector.length + " numbers total)";
+      customVectorPreview.textContent =
+        "[" + firstEight.join(", ") + (newVector.length > 8 ? ", ..." : "") + "] (" + newVector.length + " numbers total)";
 
       // 3. List its 3 closest sentences by reusing cosineSimilarity.
       const matches = [];
@@ -1315,7 +2474,7 @@ Share prices fell sharply.</textarea>
         const scoreSpan = document.createElement("span");
         scoreSpan.className = "score-pill";
         scoreSpan.textContent = item.score.toFixed(3);
-        li.textContent = item.sentence + " — ";
+        li.textContent = item.sentence;
         li.appendChild(scoreSpan);
         customClosestList.appendChild(li);
       }
@@ -1323,12 +2482,15 @@ Share prices fell sharply.</textarea>
       customEmbedDetails.classList.remove("hidden");
     }
 
-    // WHAT THIS DOES: Connects every button and slider on the page to its handler function.
+    // WHAT THIS DOES: Connects every button, slider, toggle, and scroll listener on the page.
     buildVocabBtn.addEventListener("click", buildVocabulary);
-    tokenizeBtn.addEventListener("click", tokenizeSentence);
+    tokenizeBtn.addEventListener("click", () => tokenizeSentence(true));
     wordsKeptSlider.addEventListener("input", handleWordsKeptChange);
     embedPlotBtn.addEventListener("click", () => runEmbedAndPlot());
     addCustomBtn.addEventListener("click", handleAddCustomText);
+    embedToggle.addEventListener("change", syncToggleVisuals);
+    window.addEventListener("scroll", updateActiveNavOnScroll, { passive: true });
+    syncToggleVisuals();
   </script>
 </body>
 </html>
